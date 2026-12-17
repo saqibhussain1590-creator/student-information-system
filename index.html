@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Student Information System</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,Segoe UI,Arial,sans-serif;background:#f3f5f9;color:#1c2333}
+header{background:#1f3a5f;color:#fff;padding:18px}
+header h1{margin:0;font-size:22px}
+header p{margin:4px 0 0;font-size:13px;opacity:.8}
+main{max-width:980px;margin:auto;padding:16px}
+.card{background:#fff;border-radius:10px;padding:16px;margin-bottom:16px;box-shadow:0 1px 4px #0001}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.stats .card{text-align:center}
+.stats b{display:block;font-size:26px;color:#1f3a5f}
+form{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+input,select,button{font:inherit;padding:8px 10px;border:1px solid #c8cfdb;border-radius:6px;min-width:0}
+button{background:#1f3a5f;color:#fff;border-color:#1f3a5f;cursor:pointer}
+button.danger{background:#b3261e;border-color:#b3261e}
+button.plain{background:#fff;color:#1f3a5f}
+#search{width:100%;margin-bottom:8px}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:9px;border-bottom:1px solid #e6e9f0;white-space:nowrap}
+#msg:empty{display:none}
+#msg{border-left:4px solid #1f3a5f}
+footer{text-align:center;font-size:12px;color:#68718a;padding:12px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Student Information System</h1>
+  <p>Cloud Computing Assignment 2 &middot; Hosted on GitHub Pages</p>
+</header>
+<main>
+<div id="msg" class="card" role="status"></div>
+<div class="stats">
+  <div class="card"><b id="total">0</b>Students</div>
+  <div class="card"><b id="programs">0</b>Programs</div>
+  <div class="card"><b id="average">-</b>Average GPA</div>
+</div>
+
+<div class="card">
+  <h2 id="heading">Add student</h2>
+  <form id="form">
+    <input name="roll" placeholder="Roll number" required maxlength="20" pattern="[A-Za-z0-9\-]{3,20}" title="3-20 letters, digits or dashes">
+    <input name="name" placeholder="Full name" required maxlength="80">
+    <input name="email" type="email" placeholder="Email" required maxlength="120">
+    <select name="program"><option>BSIT</option><option>BSCS</option><option>BSSE</option><option>BBA</option></select>
+    <input name="semester" type="number" min="1" max="8" placeholder="Semester" required>
+    <input name="gpa" type="number" min="0" max="4" step="0.01" placeholder="GPA" required>
+    <button id="save">Add student</button>
+    <button type="reset" class="plain">Clear</button>
+  </form>
+</div>
+
+<div class="card">
+  <input id="search" type="search" placeholder="Search by name, roll number or program">
+  <div class="scroll">
+    <table>
+      <thead><tr><th>Roll No</th><th>Name</th><th>Email</th><th>Program</th><th>Semester</th><th>GPA</th><th></th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </div>
+</div>
+</main>
+<footer>Demonstration only: records are saved in your own browser and are not shared with other visitors.</footer>
+<script>
+const KEY = 'sis-students';
+const sample = [
+  ['DEMO-001','Ali Raza','ali@example.com','BSIT',5,3.42],
+  ['DEMO-002','Ayesha Khan','ayesha@example.com','BSCS',3,3.78],
+  ['DEMO-003','Bilal Ahmed','bilal@example.com','BSSE',7,2.95],
+  ['DEMO-004','Hina Malik','hina@example.com','BBA',2,3.10],
+  ['DEMO-005','Usman Tariq','usman@example.com','BSIT',6,3.55]
+].map(([roll,name,email,program,semester,gpa]) => ({roll,name,email,program,semester,gpa}));
+
+let students;
+try { students = JSON.parse(localStorage.getItem(KEY)) || sample; } catch { students = sample; }
+let editing = null;  // roll number of the record being edited
+
+const $ = id => document.getElementById(id);
+const form = $('form');
+
+function store(message) {
+  try { localStorage.setItem(KEY, JSON.stringify(students)); }
+  catch { message += ' (This browser blocked saving.)'; }
+  $('msg').textContent = message;
+  render();
+}
+
+function cell(row, content) {
+  const td = row.insertCell();
+  td.append(content);
+  return td;
+}
+
+function button(label, className, action) {
+  const b = document.createElement('button');
+  b.textContent = label;
+  b.className = className;
+  b.onclick = action;
+  return b;
+}
+
+function render() {
+  const q = $('search').value.trim().toLowerCase();
+  const list = students
+    .filter(s => (s.name + ' ' + s.roll + ' ' + s.program).toLowerCase().includes(q))
+    .sort((a, b) => a.roll.localeCompare(b.roll));
+  $('rows').replaceChildren();
+  for (const s of list) {
+    const row = $('rows').insertRow();
+    [s.roll, s.name, s.email, s.program, s.semester, Number(s.gpa).toFixed(2)].forEach(v => cell(row, String(v)));
+    const actions = cell(row, button('Edit', 'plain', () => edit(s)));
+    // Two clicks to delete: some embedded browsers block confirm() pop-ups.
+    const del = button('Delete', 'danger', () => {
+      if (del.textContent === 'Delete') {
+        del.textContent = 'Confirm?';
+        setTimeout(() => { del.textContent = 'Delete'; }, 4000);
+        return;
+      }
+      students = students.filter(x => x !== s);
+      if (editing === s.roll) form.reset();
+      store('Student deleted.');
+    });
+    actions.append(' ', del);
+  }
+  if (!list.length) cell($('rows').insertRow(), 'No students found.').colSpan = 7;
+  $('total').textContent = students.length;
+  $('programs').textContent = new Set(students.map(s => s.program)).size;
+  $('average').textContent = students.length
+    ? (students.reduce((sum, s) => sum + Number(s.gpa), 0) / students.length).toFixed(2) : '-';
+}
+
+function edit(s) {
+  editing = s.roll;
+  for (const [k, v] of Object.entries(s)) form.elements[k].value = v;
+  $('heading').textContent = 'Edit student';
+  $('save').textContent = 'Save changes';
+  form.scrollIntoView();
+}
+
+form.onsubmit = event => {
+  event.preventDefault();
+  const s = Object.fromEntries(new FormData(form));
+  s.name = s.name.trim();
+  if (!s.name) { $('msg').textContent = 'Name is required.'; return; }
+  if (students.some(x => x.roll !== editing && x.roll.toLowerCase() === s.roll.toLowerCase())) {
+    $('msg').textContent = 'That roll number already exists.';
+    return;
+  }
+  const i = students.findIndex(x => x.roll === editing);
+  if (i < 0) students.push(s); else students[i] = s;
+  form.reset();
+  store(i < 0 ? 'Student added.' : 'Student updated.');
+};
+
+form.onreset = () => {
+  editing = null;
+  $('heading').textContent = 'Add student';
+  $('save').textContent = 'Add student';
+};
+
+$('search').oninput = render;
+render();
+</script>
+</body>
+</html>
